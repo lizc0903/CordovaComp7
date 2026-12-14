@@ -20,7 +20,7 @@ from pathlib import Path
 
 import ollama
 
-MODEL = "qwen3:4b"
+MODEL = "qwen3:1.7b"
 BASE_DIR = Path(__file__).parent
 DOCS_DIR = BASE_DIR / "docs"
 TASKS_FILE = BASE_DIR / "tasks.json"
@@ -30,6 +30,7 @@ LOG_DIR = BASE_DIR / "trajectories"
 MAX_STEPS = 8            # model decisions per task
 MAX_TOOL_ERRORS = 3      # failed or rejected tool calls before giving up
 MAX_MODEL_RETRIES = 2    # retries if the model call itself fails
+MAX_NO_SEARCH_RETRIES = 2  # FIX: times we reject an answer that skipped the search
 CONTEXT_CHAR_LIMIT = 6000  # rough cap on tool-result text kept in context
 KEEP_RECENT_RESULTS = 3    # newest tool results kept in full; older ones get shortened
 
@@ -345,7 +346,8 @@ def run_agent(task, task_id="adhoc"):
     rounds = []         # each exchange: assistant tool request + tool results
     memory = []         # short notes kept even when old exchanges are trimmed
     tool_errors = 0
-    sources = []        # URLs actually returned by search_documents
+    sources = []        # URLs actually returned by search_document
+    no_search_retries = 0  # count of times we reject an answer that skipped the search
 
     for step in range(1, MAX_STEPS + 1):
         # 1. OBSERVE: build the current context
@@ -366,16 +368,29 @@ def run_agent(task, task_id="adhoc"):
         msg = response.message
         tool_calls = msg.tool_calls or []
 
-        # 3a. No tool requested: this is the final answer
+        # 3a. No tool requested: the model is trying to give a final answer
         if not tool_calls:
             answer = clean_answer(msg.content)
+            # FIX: reject answers that weren't based on a document search
+            if not sources and no_search_retries < MAX_NO_SEARCH_RETRIES:
+                no_search_retries += 1
+                record["decision"] = "answer_rejected_no_search"
+                record["answer"] = answer
+                trajectory["steps"].append(record)
+                memory.append("Your last answer was REJECTED because you did not call the search_documents tool. "
+                              "Call search_documents first, then answer using only what it returns.")
+                continue
             record["decision"] = "final_answer"
             record["answer"] = answer
             trajectory["steps"].append(record)
+            if sources:
+                answer += "\n\nVerified sources (from search results): " + ", ".join(sources)
+                trajectory["status"] = "success"
+            else:
+                answer += "\n\nWarning: this answer was NOT checked against the NASA documents."
+                trajectory["status"] = "unverified: model never searched the documents"
             trajectory["final_answer"] = answer
-            trajectory["status"] = "success"
             break
-
         # 3b. ACT: run each requested tool
         record["decision"] = "tool_calls"
         record["tool_calls"] = []

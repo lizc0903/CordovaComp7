@@ -2,16 +2,16 @@
 
 Elizabeth Cordova – Competency 7
 
-An AI agent that answers multi-step questions about the solar system using 9 NASA Science pages. It searches the pages, does math, cites its sources, and stops safely when it can't finish. I built the agent loop myself, with no frameworks (no LangChain, CrewAI, or AutoGen).
+An AI agent that answers multi-step questions about the solar system using 9 NASA Science pages. It searches the pages, does math, cites its sources, and stops safely when it can't finish. I built the agent loop without frameworks (no LangChain, CrewAI, or AutoGen).
 
 ## Model and setup
 
-- **Model:** qwen3:4b through Ollama
+- **Model:** qwen3:1.7b through Ollama. I started with qwen3:4b, but it took about an hour for 2 tasks and overheated my laptop, so I switched to the 1.7b fallback.
 - **Python package:** ollama
 
-1. Install Ollama and run `ollama pull qwen3:4b`
+1. Install Ollama and run `ollama pull qwen3:1.7b`
 2. `py -m venv .venv`
-3. `.venv\Scripts\python -m pip install -r requirements.txt`
+3. `.venv\Scripts\python -m pip install ollama`
 4. Run all tasks: `.venv\Scripts\python agent.py`
 5. Ask one question: `.venv\Scripts\python agent.py "How many moons does Mars have?"`
 
@@ -37,7 +37,7 @@ Each step of the loop:
 
 **Context management:** the task is always kept. The newest results stay in full, older results get shortened, and the oldest steps are dropped if the context gets too long. A short memory keeps key findings.
 
-**Limits:** max 8 steps per task, max 3 tool errors, and 2 retries if the model doesn't respond.
+**Limits:** max 8 steps per task, max 3 tool errors, 2 retries if the model doesn't respond, and 2 rejections if the model answers without searching.
 
 ## Test tasks (tasks.json)
 
@@ -51,22 +51,32 @@ Each step of the loop:
 
 Full logs for every run are in the `trajectories` folder.
 
-## Problem I found
+## Problems I found
 
-**The agent was very slow.** The first two tasks took about an hour. In task T2, the context reached **15,448 characters** in one step. The agent searched several times in one step, and each search returned 3 long passages. My context limit only shortened **older** steps, not the newest one, so it didn't help. A small model gets much slower with a big context.
+**1. Too slow (context problem).** With qwen3:4b, one step's context reached 15,448 characters because each search returned 3 long passages. Two tasks took about an hour. **Fix:** search now returns 2 passages of 500 characters max.
 
-**Type of failure:** a **context** problem (too much text), made worse by **retrieval** (a Mars question also pulled in the Jupiter and Mercury pages).
+**2. The model skipped the search and made things up (model + agent-loop problem).** With qwen3:1.7b, the model answered every task in Step 1 without searching. It made up NASA links that aren't in my documents and got facts wrong. For example, it said Mercury is hotter than Venus, but my Venus page says Venus is the hottest planet. My agent still marked these as "success" because the loop accepted any answer.
 
-**From the customer's view:** a student would wait several minutes for a simple answer.
-
-I also noticed that for "How many moons does Mars have?", the top search result was about Mars's **seasons**, not its moons. The model still got the right answer from the other results, but it shows the keyword search isn't perfect.
+**From the customer's view:** students would get wrong facts with fake sources that look real.
 
 ## My fix
 
-I changed the search to return **2 shorter passages** (500 characters max) instead of 3 long ones.
-
-**Result:** [fill in: for example, "The full run took about __ minutes instead of an hour, and the largest context was __ characters."]
+The agent now **rejects an answer if no search was done** and tells the model to search first (up to 2 times). It then adds the **real sources from the search results** to the answer. If the model still never searches, the answer is marked **"unverified"** instead of "success."
 
 ## Results after the fix
 
-[fill in: 1–2 lines on how the 5 tasks went, especially whether T5 said the documents don't answer it]
+| Task | Searched? | Result |
+|---|---|---|
+| T1 Jupiter vs Saturn | Yes (after 1 rejection) | Wrong: wrong passage found, size made up |
+| T2 Mars distance | Yes | Correct: 142 million miles (228 million km) |
+| T3 Mercury vs Venus | No | Marked "unverified" (answer was wrong, but the fix flagged it) |
+| T4 Mars vs Earth day | Yes | Correct: about 42 minutes |
+| T5 Astronauts on Mars | Yes (after 1 rejection) | Wrong: made up astronauts on Mars |
+
+**2 correct, 1 correctly flagged, 2 wrong.** The fix made the agent search more often and stopped fake sources from being marked "success." But in T5, the model still made up an answer even after searching.
+
+## Problems still left
+
+- **T1:** the Jupiter search returned the magnetosphere section instead of the size section (**retrieval** problem), so the model made up Jupiter's size (**model** problem).
+- **T5:** the model invented astronauts on Mars even after searching (**model reasoning** problem). Checking that the answer actually matches the search results would be my next fix.
+
