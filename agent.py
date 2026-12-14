@@ -104,7 +104,7 @@ def build_index():
 INDEX = build_index()
 
 
-def search_documents(query, max_results=3):
+def search_documents(query, max_results=2):
     """Keyword search: score each chunk by how many query words it contains."""
     query_words = set(tokenize(query))
     if not query_words:
@@ -116,7 +116,7 @@ def search_documents(query, max_results=3):
             scored.append((score, chunk))
     scored.sort(key=lambda pair: pair[0], reverse=True)
     results = [
-        {"source_url": c["url"], "title": c["title"], "chunk_id": c["id"], "text": c["text"]}
+        {"source_url": c["url"], "title": c["title"], "chunk_id": c["id"], "text": c["text"][:500]}
         for _, c in scored[:max_results]
     ]
     if not results:
