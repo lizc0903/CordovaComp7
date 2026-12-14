@@ -1,0 +1,27 @@
+[
+  {
+    "id": "T1_compare_size",
+    "type": "comparison + calculation",
+    "task": "Which planet is bigger, Jupiter or Saturn? About how many times wider is it than the other one?"
+  },
+  {
+    "id": "T2_mars_distance",
+    "type": "unit conversion",
+    "task": "How far is Mars from the Sun on average? Give the answer in both miles and kilometers."
+  },
+  {
+    "id": "T3_hottest",
+    "type": "comparison",
+    "task": "Mercury is closer to the Sun than Venus. Which of the two planets is hotter, and why?"
+  },
+  {
+    "id": "T4_day_length",
+    "type": "comparison + calculation",
+    "task": "How much longer is a day on Mars than a day on Earth, in minutes?"
+  },
+  {
+    "id": "T5_unanswerable",
+    "type": "not answerable from the documents",
+    "task": "How many astronauts have walked on Mars, and in what year did the first one land?"
+  }
+]
